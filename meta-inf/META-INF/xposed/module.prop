@@ -1,0 +1,5 @@
+minApiVersion=102
+targetApiVersion=102
+name=舞立方助手
+description=在官方 App 里加一个悬浮入口：查看 B15+R15 / B30 / AP30 战力分析，可保存到相册；顺带导出登录 token 免扫码
+autoHotReload=true

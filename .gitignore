@@ -1,0 +1,23 @@
+# 构建产物
+build/
+
+# 第三方 API 源码（Maven 下载解压的，不进主线）
+libs/api-src/
+libs/aar-x/
+libs/*.aar
+libs/*.jar
+
+# 签名密钥：绝对不能进仓库
+*.p12
+*.jks
+*.keystore
+
+# 内部分析文档：含真实 userId / 昵称 / token 样本
+交接.md
+
+# 临时文件
+*.log
+*.tmp
+
+# 依赖包描述文件
+libs/*.pom
