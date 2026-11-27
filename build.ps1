@@ -1,4 +1,4 @@
-# Build the DC Tools Xposed module APK.
+﻿# Build the DC Tools Xposed module APK.
 # Requires: JDK 21, Android SDK (platform-34 android.jar + build-tools 34.0.0)
 # Usage: powershell -ExecutionPolicy Bypass -File build.ps1
 
@@ -63,7 +63,16 @@ if ($LASTEXITCODE -ne 0) { throw "d8 failed" }
 Step "aapt package"
 $base = "$BUILD\base.apk"
 if (Test-Path $base) { Remove-Item $base -Force }
-& "$BT\aapt.exe" package -f -M "$ROOT\AndroidManifest.xml" -S "$ROOT\res" -A "$ROOT\assets" -I $ANDROID -F $base
+# assets 目录可以没有（新 API 的模块元数据在 META-INF/xposed/，不依赖 assets）
+$aaptArgs = @(
+    "package", "-f",
+    "-M", "$ROOT\AndroidManifest.xml",
+    "-S", "$ROOT\res",
+    "-I", $ANDROID,
+    "-F", $base
+)
+if (Test-Path "$ROOT\assets") { $aaptArgs += @("-A", "$ROOT\assets") }
+& "$BT\aapt.exe" $aaptArgs
 if ($LASTEXITCODE -ne 0) { throw "aapt failed" }
 
 # ---- 5. add classes.dex ----

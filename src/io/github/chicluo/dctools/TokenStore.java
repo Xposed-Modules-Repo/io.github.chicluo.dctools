@@ -63,6 +63,26 @@ final class TokenStore {
         return pick(raw, "access_token");
     }
 
+    /** 取 userId（舞立方角色 ID），拿不到返回 0。 */
+    static int userId(Context ctx) {
+        String raw = readRaw(ctx);
+        if (raw == null) {
+            return 0;
+        }
+        String s = pick(raw, "userId");
+        if (s == null) {
+            s = pick(raw, "UserID");
+        }
+        if (s == null) {
+            return 0;
+        }
+        try {
+            return Integer.parseInt(s.trim());
+        } catch (NumberFormatException e) {
+            return 0;
+        }
+    }
+
     /** 面板上显示的一行状态。 */
     static String summary(Context ctx) {
         String raw = readRaw(ctx);

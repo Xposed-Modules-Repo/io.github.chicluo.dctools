@@ -28,15 +28,28 @@ final class MusicLibrary {
     private static final String CACHE_NAME = "dc_musiclib.json";
     private static final long TTL_MS = 24L * 3600 * 1000;
 
-    /** musicId -> (MusicLevNew -> 真实定数) */
-    private static Map<Integer, Map<Integer, Integer>> sIndex;
+    /** 单个谱面的信息：定数 + 难度档位。 */
+    static final class ChartInfo {
+        /** 真实定数（MusicItemList[].MusicLevel） */
+        final int level;
+        /** 难度档位 0/1/2，对应 初/中/高级；-1 表示官方没标 */
+        final int oldLev;
+
+        ChartInfo(int level, int oldLev) {
+            this.level = level;
+            this.oldLev = oldLev;
+        }
+    }
+
+    /** musicId -> (MusicLevNew -> 谱面信息) */
+    private static Map<Integer, Map<Integer, ChartInfo>> sIndex;
     private static long sLoadedAt;
 
     private MusicLibrary() {
     }
 
     /** 取索引，必要时从缓存文件或接口加载。失败返回上次的或空表。 */
-    static synchronized Map<Integer, Map<Integer, Integer>> get(File cacheDir, String token) {
+    static synchronized Map<Integer, Map<Integer, ChartInfo>> get(File cacheDir, String token) {
         long now = System.currentTimeMillis();
         if (sIndex != null && now - sLoadedAt < TTL_MS) {
             return sIndex;
@@ -47,7 +60,7 @@ final class MusicLibrary {
         if (cache.isFile() && now - cache.lastModified() < TTL_MS) {
             try {
                 String body = readAll(new FileInputStream(cache));
-                Map<Integer, Map<Integer, Integer>> idx = buildIndex(body);
+                Map<Integer, Map<Integer, ChartInfo>> idx = buildIndex(body);
                 if (!idx.isEmpty()) {
                     sIndex = idx;
                     sLoadedAt = now;
@@ -62,7 +75,7 @@ final class MusicLibrary {
         try {
             String body = fetch(token);
             if (body != null) {
-                Map<Integer, Map<Integer, Integer>> idx = buildIndex(body);
+                Map<Integer, Map<Integer, ChartInfo>> idx = buildIndex(body);
                 if (!idx.isEmpty()) {
                     sIndex = idx;
                     sLoadedAt = now;
@@ -74,26 +87,22 @@ final class MusicLibrary {
             // 拉不到就用旧的
         }
 
-        return sIndex != null ? sIndex : new HashMap<Integer, Map<Integer, Integer>>();
+        return sIndex != null ? sIndex : new HashMap<Integer, Map<Integer, ChartInfo>>();
     }
 
-    /** 查真实定数，查不到返回 0。 */
-    static int levelOf(Map<Integer, Map<Integer, Integer>> index, int musicId, int levTag) {
+    /** 查谱面信息，查不到返回 null。 */
+    static ChartInfo infoOf(Map<Integer, Map<Integer, ChartInfo>> index, int musicId, int levTag) {
         if (index == null) {
-            return 0;
+            return null;
         }
-        Map<Integer, Integer> m = index.get(musicId);
-        if (m == null) {
-            return 0;
-        }
-        Integer lv = m.get(levTag);
-        return lv == null ? 0 : lv;
+        Map<Integer, ChartInfo> m = index.get(musicId);
+        return m == null ? null : m.get(levTag);
     }
 
     /* ------------------------------------------------------------ 内部 */
 
-    private static Map<Integer, Map<Integer, Integer>> buildIndex(String json) {
-        Map<Integer, Map<Integer, Integer>> out = new HashMap<>();
+    private static Map<Integer, Map<Integer, ChartInfo>> buildIndex(String json) {
+        Map<Integer, Map<Integer, ChartInfo>> out = new HashMap<>();
         JSONArray arr;
         try {
             arr = new JSONArray(json);
@@ -116,7 +125,7 @@ final class MusicLibrary {
             if (items == null) {
                 continue;
             }
-            Map<Integer, Integer> levels = new HashMap<>();
+            Map<Integer, ChartInfo> charts = new HashMap<>();
             for (int j = 0; j < items.length(); j++) {
                 JSONObject it = items.optJSONObject(j);
                 if (it == null) {
@@ -124,11 +133,13 @@ final class MusicLibrary {
                 }
                 int levNew = it.optInt("MusicLevNew", -999);
                 int real = it.optInt("MusicLevel", 0);
+                // MusicLev = 0/1/2 是经典谱的三档；-1 表示官方没标
+                int old = it.optInt("MusicLev", -1);
                 if (levNew != -999) {
-                    levels.put(levNew, real);
+                    charts.put(levNew, new ChartInfo(real, old));
                 }
             }
-            out.put(id, levels);
+            out.put(id, charts);
         }
         return out;
     }

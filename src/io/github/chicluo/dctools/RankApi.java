@@ -33,27 +33,31 @@ final class RankApi {
     static final class Song {
         int id;
         String name = "";
-        /** 难度标签（11-14），来自 GetMyRankNew 的 MusicLev */
+        /** 难度标签（11-15 经典 / 101-105 show+），来自 GetMyRankNew 的 MusicLev */
         int levTag;
         /** 真实定数（1-20），从曲库查出来的 */
         int level;
+        /** 难度档位 0/1/2 = 初/中/高级，-1 表示没标 */
+        int oldLev = -1;
         double acc;
         int score;
         int miss;
         int rating;
         int rank;
         String grade = "";
+        /** 显示用的难度名，如 [高]大师 */
+        String typeName = "";
     }
 
     /**
      * 全量官谱成绩，已算好 rating。
      *
-     * @param lib 曲库定数索引（musicId -> levTag -> 真实定数），由 MusicLibrary 提供。
+     * @param lib 曲库索引（musicId -> levTag -> 谱面信息），由 MusicLibrary 提供。
      *            查不到定数的歌会被跳过——宁可不显示，也不能拿难度标签当定数。
      * @return 网络失败返回空列表
      */
     static List<Song> fetchOfficial(String token,
-                                    Map<Integer, Map<Integer, Integer>> lib) {
+                                    Map<Integer, Map<Integer, MusicLibrary.ChartInfo>> lib) {
         Map<String, Song> map = new LinkedHashMap<>();
         for (int cls : CLASSES) {
             try {
@@ -92,10 +96,14 @@ final class RankApi {
                         s.rank = it.optInt("MusicRanking", 0);
 
                         // 关键：定数要从曲库查，不能用 levTag
-                        s.level = MusicLibrary.levelOf(lib, s.id, s.levTag);
-                        if (s.level <= 0) {
+                        MusicLibrary.ChartInfo ci =
+                                MusicLibrary.infoOf(lib, s.id, s.levTag);
+                        if (ci == null || ci.level <= 0) {
                             continue;
                         }
+                        s.level = ci.level;
+                        s.oldLev = ci.oldLev;
+                        s.typeName = DifficultyName.of(s.levTag, ci.oldLev);
                         s.rating = RatingCalc.compute(s.level, s.acc);
                         s.grade = RatingCalc.grade(s.acc, s.miss);
                         // 同一首歌的不同难度是不同谱面，键要带上难度标签
@@ -114,9 +122,12 @@ final class RankApi {
      * 但它没有 OwnerType，所以要用全量官谱的 id 集合反查，只留官谱。
      *
      * @param officialIds 全量官谱的 MusicID 集合，用来过滤自制谱
+     * @param lib         曲库索引，只用来补难度档位（取不到就退化成无档位）
      * @param n           取前 n 条（接口按时间倒序，第一条最新）
      */
-    static List<Song> fetchRecent(String token, java.util.Set<Integer> officialIds, int n) {
+    static List<Song> fetchRecent(String token, java.util.Set<Integer> officialIds,
+                                  Map<Integer, Map<Integer, MusicLibrary.ChartInfo>> lib,
+                                  int n) {
         List<Song> out = new ArrayList<>();
         try {
             JSONArray arr = request(token, "/api/User/GetLastPlay");
@@ -143,6 +154,9 @@ final class RankApi {
                 if (s.level <= 0) {
                     continue;
                 }
+                MusicLibrary.ChartInfo ci = MusicLibrary.infoOf(lib, s.id, s.levTag);
+                s.oldLev = ci == null ? -1 : ci.oldLev;
+                s.typeName = DifficultyName.of(s.levTag, s.oldLev);
                 s.rating = RatingCalc.compute(s.level, s.acc);
                 s.grade = RatingCalc.grade(s.acc, s.miss);
                 out.add(s);

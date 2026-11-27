@@ -155,6 +155,7 @@ final class FloatingEntry {
             toast(activity, "还没有登录，先在 App 里扫码登录");
             return;
         }
+        final int userId = TokenStore.userId(activity);
         toast(activity, "正在拉取成绩…");
 
         new Thread(new Runnable() {
@@ -164,7 +165,7 @@ final class FloatingEntry {
                 final String error;
                 final String name;
 
-                java.util.Map<Integer, java.util.Map<Integer, Integer>> lib =
+                java.util.Map<Integer, java.util.Map<Integer, MusicLibrary.ChartInfo>> lib =
                         MusicLibrary.get(activity.getFilesDir(), token);
                 java.util.List<RankApi.Song> all = RankApi.fetchOfficial(token, lib);
 
@@ -173,8 +174,13 @@ final class FloatingEntry {
                     error = "没拉到成绩，检查网络或登录是否过期";
                     name = "empty.png";
                 } else {
-                    String title;
-                    String subtitle;
+                    // 个人资料、头像、战力曲线：任何一项拉不到都不影响出图
+                    ProfileApi.Profile prof = ProfileApi.fetch(token, userId);
+                    Bitmap avatar = AvatarLoader.circle(
+                            AvatarLoader.load(prof.avatarUrl), 96);
+                    java.util.List<ProfileApi.RatioPoint> history =
+                            ProfileApi.fetchHistory(token, userId);
+
                     java.util.List<RankImage.Section> sections = new java.util.ArrayList<>();
 
                     if (mode == MODE_B15) {
@@ -185,10 +191,8 @@ final class FloatingEntry {
                             officialIds.add(s.id);
                         }
                         java.util.List<RankApi.Song> r15 =
-                                RankApi.fetchRecent(token, officialIds, 15);
+                                RankApi.fetchRecent(token, officialIds, lib, 15);
 
-                        title = "B15 + R15 战力分析";
-                        subtitle = String.format("仅官谱 · 共 %d 首官谱成绩", all.size());
                         sections.add(new RankImage.Section(
                                 "B15 战力分析",
                                 String.format("最佳 15 首 · 合计 %d · 平均 %.1f",
@@ -202,15 +206,17 @@ final class FloatingEntry {
                         name = "B15_R15.png";
                     } else if (mode == MODE_AP30) {
                         java.util.List<RankApi.Song> top = RankApi.apTop(all, 30);
-                        title = "AP30 满分成绩";
-                        subtitle = String.format("ALL PERFECT · 前 30 首 · 共 %d 首", top.size());
-                        sections.add(new RankImage.Section(title, subtitle, top));
+                        sections.add(new RankImage.Section(
+                                "AP30 满分成绩",
+                                String.format("ALL PERFECT · 前 30 首 · 共 %d 首", top.size()),
+                                top));
                         name = "AP30.png";
                     } else {
                         java.util.List<RankApi.Song> top = RankApi.best(all, 30);
-                        title = "B30 战力分析";
-                        subtitle = String.format("战力前 30 首 · 仅官谱 · 共 %d 首官谱成绩", all.size());
-                        sections.add(new RankImage.Section(title, subtitle, top));
+                        sections.add(new RankImage.Section(
+                                "B30 战力分析",
+                                String.format("战力前 30 首 · 仅官谱 · 共 %d 首", top.size()),
+                                top));
                         name = "B30.png";
                     }
 
@@ -222,7 +228,7 @@ final class FloatingEntry {
                         bmp = null;
                         error = "没有符合条件的成绩";
                     } else {
-                        bmp = RankImage.render(title, subtitle, sections);
+                        bmp = RankImage.render(prof, sections, avatar, history);
                         error = null;
                     }
                 }
