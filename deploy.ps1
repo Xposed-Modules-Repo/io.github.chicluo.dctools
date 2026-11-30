@@ -31,8 +31,8 @@ if ($dump -notmatch "versionCode=(\d+)") {
     throw "安装验证失败：查不到 $MODULE 的 versionCode"
 }
 $vc = $Matches[1]
-Write-Host "  已安装 versionCode=$vc（期望 110）" -ForegroundColor Green
-if ($vc -ne "110") { throw "版本不对：装的是 $vc，期望 110" }
+Write-Host "  已安装 versionCode=$vc（期望 120）" -ForegroundColor Green
+if ($vc -ne "120") { throw "版本不对：装的是 $vc，期望 120" }
 
 Step "ensure enabled + scope"
 & $ADB shell "su -c 'sh $CLI modules enable $MODULE'" | Out-Null
@@ -42,11 +42,17 @@ Step "restart $PKG"
 & $ADB shell "am force-stop $PKG" | Out-Null
 & $ADB logcat -c | Out-Null
 Start-Sleep -Seconds 1
-& $ADB shell "monkey -p $PKG -c android.intent.category.LAUNCHER 1" | Out-Null
+# monkey 往 stderr 写一堆 args=... 的调试信息，PS 5.1 会把它当 NativeCommandError，
+# 于是整个脚本以 exit 1 收场（活其实全干完了）。改用 Start-Process 不接管输出。
+$m = Start-Process -FilePath $ADB `
+    -ArgumentList @("shell", "monkey", "-p", $PKG, "-c", "android.intent.category.LAUNCHER", "1") `
+    -PassThru -WindowStyle Hidden
+$m.WaitForExit(15000) | Out-Null
 Start-Sleep -Seconds 12
 
 Step "module log"
 & $ADB logcat -d | Select-String -Pattern "DC-Tools" | ForEach-Object { $_.Line }
 
 Step "token file"
-& $ADB shell "ls -la /sdcard/Android/data/$PKG/files/ 2>/dev/null"
+# Note: never write 2>/dev/null here; PS 5.1 parses 2> as redirection.
+& $ADB shell "ls -la /sdcard/Android/data/$PKG/files/"

@@ -26,9 +26,13 @@ final class FloatingEntry {
     private static final String ENTRY_TAG = "dc_tools_entry";
 
     /** 战力分析的四种口径。 */
+    // 取值必须和 showModePicker 里的菜单顺序一一对应：
+    //   0 B15+R15 / 1 B30 / 2 B50 / 3 AP30
+    // 之前 AP30 和 B50 写反了（AP30=2、B50=3），菜单选 B50 出来的是 AP30。
     private static final int MODE_B15 = 0;
     private static final int MODE_B30 = 1;
-    private static final int MODE_AP30 = 2;
+    private static final int MODE_B50 = 2;
+    private static final int MODE_AP30 = 3;
 
     private FloatingEntry() {
     }
@@ -125,12 +129,13 @@ final class FloatingEntry {
         }
     }
 
-    /** 选口径：B15+R15 / B30 / AP30。 */
+    /** 选口径：B15+R15 / B30 / B50 / AP30。 */
     private static void showModePicker(final Activity activity) {
         try {
             final String[] items = new String[]{
                     "B15 + R15 战力分析",
                     "B30 战力分析（战力前 30 首）",
+                    "B50 战力分析（战力前 50 首）",
                     "AP30 满分成绩（AP 前 30 首）",
             };
             new AlertDialog.Builder(activity)
@@ -211,6 +216,13 @@ final class FloatingEntry {
                                 String.format("ALL PERFECT · 前 30 首 · 共 %d 首", top.size()),
                                 top));
                         name = "AP30.png";
+                    } else if (mode == MODE_B50) {
+                        java.util.List<RankApi.Song> top = RankApi.best(all, 50);
+                        sections.add(new RankImage.Section(
+                                "B50 战力分析",
+                                String.format("战力前 50 首 · 仅官谱 · 共 %d 首", top.size()),
+                                top));
+                        name = "B50.png";
                     } else {
                         java.util.List<RankApi.Song> top = RankApi.best(all, 30);
                         sections.add(new RankImage.Section(

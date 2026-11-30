@@ -42,8 +42,13 @@ final class RankApi {
         double acc;
         int score;
         int miss;
+        /** 显示用，去尾取整 */
         int rating;
+        /** 排序用，未取整 */
+        double ratingExact;
         int rank;
+        /** 游玩时间原文，AP30 的同定数排序要用 */
+        String time = "";
         String grade = "";
         /** 显示用的难度名，如 [高]大师 */
         String typeName = "";
@@ -94,6 +99,7 @@ final class RankApi {
                         s.score = it.optInt("PlayerScore", 0);
                         s.miss = it.optInt("PlayerMiss", 0);
                         s.rank = it.optInt("MusicRanking", 0);
+                        s.time = it.optString("RecordTime", "");
 
                         // 关键：定数要从曲库查，不能用 levTag
                         MusicLibrary.ChartInfo ci =
@@ -104,7 +110,8 @@ final class RankApi {
                         s.level = ci.level;
                         s.oldLev = ci.oldLev;
                         s.typeName = DifficultyName.of(s.levTag, ci.oldLev);
-                        s.rating = RatingCalc.compute(s.level, s.acc);
+                        s.ratingExact = RatingCalc.computeExact(s.level, s.acc);
+                        s.rating = (int) s.ratingExact;
                         s.grade = RatingCalc.grade(s.acc, s.miss);
                         // 同一首歌的不同难度是不同谱面，键要带上难度标签
                         map.put(s.id + ":" + s.levTag, s);
@@ -151,13 +158,15 @@ final class RankApi {
                 s.acc = o.optInt("PlayerPercent", 0) / 100.0;
                 s.score = o.optInt("PlayerScore", 0);
                 s.miss = o.optInt("PlayerMiss", 0);
+                s.time = o.optString("RecordTime", "");
                 if (s.level <= 0) {
                     continue;
                 }
                 MusicLibrary.ChartInfo ci = MusicLibrary.infoOf(lib, s.id, s.levTag);
                 s.oldLev = ci == null ? -1 : ci.oldLev;
                 s.typeName = DifficultyName.of(s.levTag, s.oldLev);
-                s.rating = RatingCalc.compute(s.level, s.acc);
+                s.ratingExact = RatingCalc.computeExact(s.level, s.acc);
+                s.rating = (int) s.ratingExact;
                 s.grade = RatingCalc.grade(s.acc, s.miss);
                 out.add(s);
             }
@@ -167,19 +176,37 @@ final class RankApi {
         return out;
     }
 
-    /** 战力前 n 首（B 系列）。 */
+    /**
+     * 战力前 n 首（B 系列）。
+     *
+     * 排序口径与 bot 一致：浮点战力倒序 → ACC 倒序 → 定数倒序 → 游玩时间倒序。
+     * 主键用未取整的战力——显示同为 2000 的「19 级 98.001%」和「18 级 AP」
+     * 靠整数战力分不出来。时间放最后且倒序，保证同分时最近打的排前面。
+     */
     static List<Song> best(List<Song> all, int n) {
         List<Song> copy = new ArrayList<>(all);
         Collections.sort(copy, new Comparator<Song>() {
             @Override
             public int compare(Song a, Song b) {
-                return Integer.compare(b.rating, a.rating);
+                int c = Double.compare(b.ratingExact, a.ratingExact);
+                if (c != 0) return c;
+                c = Double.compare(b.acc, a.acc);
+                if (c != 0) return c;
+                c = Integer.compare(b.level, a.level);
+                if (c != 0) return c;
+                // 时间是倒序：越晚越靠前
+                return compareTimeDesc(a.time, b.time);
             }
         });
         return copy.size() > n ? copy.subList(0, n) : copy;
     }
 
-    /** AP 成绩里战力前 n 首。 */
+    /**
+     * AP 成绩里前 n 首。
+     *
+     * 与 bot 一致：定数倒序 → 游玩时间倒序（同定数下最近 AP 的排第一），
+     * 这是官方单曲排行的口径。不再按战力排。
+     */
     static List<Song> apTop(List<Song> all, int n) {
         List<Song> aps = new ArrayList<>();
         for (Song s : all) {
@@ -187,7 +214,30 @@ final class RankApi {
                 aps.add(s);
             }
         }
-        return best(aps, n);
+        Collections.sort(aps, new Comparator<Song>() {
+            @Override
+            public int compare(Song a, Song b) {
+                int c = Integer.compare(b.level, a.level);
+                if (c != 0) return c;
+                return compareTimeDesc(a.time, b.time);
+            }
+        });
+        return aps.size() > n ? aps.subList(0, n) : aps;
+    }
+
+    /**
+     * 按游玩时间倒序比较：晚的排前面。
+     *
+     * 接口给的是 "YYYY-MM-DD HH:MM:SS"，同格式下字符串比较等价于时间比较；
+     * 空串排最后。
+     */
+    private static int compareTimeDesc(String a, String b) {
+        String ta = a == null ? "" : a;
+        String tb = b == null ? "" : b;
+        if (ta.isEmpty() && tb.isEmpty()) return 0;
+        if (ta.isEmpty()) return 1;
+        if (tb.isEmpty()) return -1;
+        return tb.compareTo(ta);
     }
 
     /** 合计 / 平均。 */

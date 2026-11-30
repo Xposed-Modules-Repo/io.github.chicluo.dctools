@@ -15,14 +15,29 @@ final class RatingCalc {
      * @return 单曲战力，整数
      */
     static int compute(int level, double acc) {
-        int accInt = (int) Math.round(acc * 100);
-        if (accInt < 0) {
-            accInt = 0;
-        } else if (accInt > 10000) {
-            accInt = 10000;
-        }
+        return (int) computeExact(level, acc);
+    }
+
+    /**
+     * 未取整的单曲战力，给排序用。
+     *
+     * 官方 PlayerPercent 只有 0.01% 精度，显示同为 2000 的「19 级 98.001%」
+     * 和「18 级 AP」靠整数战力分不出来；用浮点才能排对。
+     * 定数 0 或 ≥21 时恒为 0。
+     *
+     * @param level 定数 1-20
+     * @param acc   达成率，0-100
+     * @return 未取整的战力
+     */
+    static double computeExact(int level, double acc) {
         if (level < 1 || level > 20) {
-            return 0;
+            return 0.0;
+        }
+        double a = acc;
+        if (a < 0) {
+            a = 0;
+        } else if (a > 100) {
+            a = 100;
         }
 
         // 定数上限按 19 归一（30 号之后的曲目有定数 20 的谱面）
@@ -40,35 +55,35 @@ final class RatingCalc {
 
         double base;
         double off;
-        if (accInt == 10000) {
+        if (a >= 100.0) {
             base = b[0];
             off = 0.0;
-        } else if (accInt >= 9800) {
+        } else if (a >= 98.0) {
             base = b[1];
-            off = (accInt - 9800) / 200.0 * 100;
-        } else if (accInt >= 9500) {
+            off = (a - 98.0) / 2.0 * 100;
+        } else if (a >= 95.0) {
             base = b[2];
-            off = (accInt - 9500) / 300.0 * 100;
-        } else if (accInt >= 9000) {
+            off = (a - 95.0) / 3.0 * 100;
+        } else if (a >= 90.0) {
             base = b[3];
-            off = (accInt - 9000) / 500.0 * 100;
-        } else if (accInt >= 8500) {
+            off = (a - 90.0) / 5.0 * 100;
+        } else if (a >= 85.0) {
             base = b[4];
-            off = (accInt - 8500) / 500.0 * (b[3] - b[4]);
-        } else if (accInt >= 8000) {
+            off = (a - 85.0) / 5.0 * (b[3] - b[4]);
+        } else if (a >= 80.0) {
             base = b[5];
-            off = (accInt - 8000) / 500.0 * (b[4] - b[5]);
-        } else if (accInt >= 7500) {
+            off = (a - 80.0) / 5.0 * (b[4] - b[5]);
+        } else if (a >= 75.0) {
             base = b[6];
-            off = (accInt - 7500) / 500.0 * (b[5] - b[6]);
-        } else if (accInt >= 7000) {
+            off = (a - 75.0) / 5.0 * (b[5] - b[6]);
+        } else if (a >= 70.0) {
             base = b[7];
-            off = (accInt - 7000) / 500.0 * (b[6] - b[7]);
+            off = (a - 70.0) / 5.0 * (b[6] - b[7]);
         } else {
             base = 0.0;
             off = 0.0;
         }
-        return (int) (base + off);
+        return base + off;
     }
 
     /** AP / FC 判定，和 bot 一致。 */
